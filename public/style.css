@@ -246,6 +246,9 @@ body.in-game #ui { display: none; }
   white-space: nowrap;
 }
 #game-hud .title { color: var(--amber); letter-spacing: 3px; }
+@media (max-width: 700px) {
+  #game-hud { flex-wrap: wrap; justify-content: center; gap: 4px 10px; font-size: 12px; max-width: 94vw; white-space: normal; }
+}
 body.in-game #game-hud { display: flex; }
 
 #machine-line {

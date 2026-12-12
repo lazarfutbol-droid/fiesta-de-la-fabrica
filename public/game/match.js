@@ -46,32 +46,12 @@ function updateHud(wave) {
   $("hud-alive").textContent = `VIVOS ${alive.size}/${total}`;
 }
 
-function showResults({ winners, order }) {
-  const box = $("results");
-  const title = $("results-title");
-  if (winners.length === 1) title.textContent = `¡${nameOf(winners[0])} SOBREVIVIÓ AL TURNO!`;
-  else if (winners.length > 1) title.textContent = "¡SOBREVIVIERON AL TURNO!";
-  else title.textContent = "NO QUEDÓ NADIE. LA MÁQUINA ESTÁ CONFORME.";
-  const list = $("results-list");
-  list.innerHTML = "";
-  order
-    .filter((id) => room?.players.some((p) => p.id === id))
-    .forEach((id, i) => {
-      const li = document.createElement("li");
-      li.style.setProperty("--c", colorOf(id));
-      const place = document.createElement("b");
-      place.textContent = `${i + 1}°`;
-      li.append(place, ` ${nameOf(id)}`);
-      if (id === socket.id) li.classList.add("me");
-      if (!winners.includes(id)) li.append(Object.assign(document.createElement("small"), { textContent: "aplastado" }));
-      list.append(li);
-    });
-  box.hidden = false;
-}
 
 // ---------- Ciclo de la partida ----------
-function onStart({ spawns, countdown }) {
+function onStart({ spawns, countdown, gameName, gameIndex, totalGames, round, roundsPerGame }) {
   inGame = true;
+  $("hud-title").textContent = (gameName || "La Prensa").toUpperCase();
+  $("hud-round").textContent = gameIndex ? `JUEGO ${gameIndex}/${totalGames} · RONDA ${round}/${roundsPerGame}` : "";
   document.body.classList.add("in-game");
   $("results").hidden = true;
   alive = new Set(Object.keys(spawns));
@@ -86,7 +66,7 @@ function onStart({ spawns, countdown }) {
   factory.pressHead.visible = false;
   visuals.show(true);
   updateHud(0);
-  machineSays("Bienvenidos a la prensa. Quédense donde no está rojo.");
+  machineSays(round > 1 ? `Ronda ${round}. Otra vez a la prensa.` : "Bienvenidos a la prensa. Quédense donde no está rojo.");
 
   // Cuenta regresiva
   let n = Math.round(countdown / 1000);
@@ -118,7 +98,7 @@ function onSlam({ tiles }) {
   if (p && tiles.includes(tileAt(p.x, p.z))) {
     world.killMe();
     alive.delete(socket.id);
-    socket.emit("press:dead");
+    socket.emit("p:died");
     bigMessage("¡TE APLASTARON!", 2200, "dead");
     updateHud();
   }
@@ -134,12 +114,46 @@ function onDead({ id }) {
   updateHud();
 }
 
-function onEnd(result) {
+
+// Tabla de puntos (entre rondas y al final)
+function showTable(title, table, extra = {}, footer = "") {
+  $("results-title").textContent = title;
+  const list = $("results-list");
+  list.innerHTML = "";
+  table
+    .filter((r) => room?.players.some((p) => p.id === r.id))
+    .forEach((r, i) => {
+      const li = document.createElement("li");
+      li.style.setProperty("--c", colorOf(r.id));
+      if (r.id === socket.id) li.classList.add("me");
+      const place = document.createElement("b");
+      place.textContent = `${i + 1}°`;
+      li.append(place, ` ${nameOf(r.id)}`);
+      const small = document.createElement("small");
+      small.textContent = (extra[r.id] !== undefined ? `+${extra[r.id]} · ` : "") + `${r.points} pts`;
+      li.append(small);
+      list.append(li);
+    });
+  document.querySelector("#results .hint").textContent = footer;
+  $("results").hidden = false;
+}
+
+const isHost = () => room?.hostId === socket.id;
+
+function onRoundEnd(d) {
   world.setFrozen(true);
   clearInterval(countdownTimer);
   clearTimeout(msgTimer);
-  $("big-msg").className = ""; // que el cartel grande no tape el podio
-  showResults(result);
+  $("big-msg").className = "";
+  const next = d.next ? `Sigue: ${d.next.gameName} · ronda ${d.next.round}/${d.roundsPerGame}` : "¡Última ronda! Ahora el podio…";
+  showTable(`${d.gameName} · ronda ${d.round}/${d.roundsPerGame}`, d.table, d.points, next);
+  $("btn-finish").hidden = !isHost() || !d.next;
+}
+
+function onMatchEnd({ table }) {
+  const top = table.find((r) => room?.players.some((p) => p.id === r.id));
+  showTable(top ? `¡${nameOf(top.id)} GANÓ LA PARTIDA!` : "FIN DE LA PARTIDA", table, {}, "Volviendo a la sala…");
+  $("btn-finish").hidden = true;
 }
 
 function onLobby() {
@@ -171,7 +185,9 @@ export function init(scene, theFactory) {
   socket.on("press:warn", onWarn);
   socket.on("press:slam", onSlam);
   socket.on("p:dead", onDead);
-  socket.on("game:end", onEnd);
+  $("btn-finish").addEventListener("click", () => socket.emit("match:finish"));
+  socket.on("round:end", onRoundEnd);
+  socket.on("match:end", onMatchEnd);
   socket.on("game:lobby", onLobby);
 }
 

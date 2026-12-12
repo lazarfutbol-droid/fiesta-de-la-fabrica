@@ -63,7 +63,8 @@ const LINES = [
 ];
 
 /**
- * Crea una partida. `send(evento, datos)` manda a toda la sala; `onEnd(resultado)` se llama al terminar.
+ * Crea una ronda. `send(evento, datos)` manda a toda la sala.
+ * `onEnd({ ranking, survivors })` se llama al terminar; ranking = grupos de ids por puesto (empates juntos).
  */
 function createPressGame(playerIds, send, onEnd) {
   const g = {
@@ -85,10 +86,17 @@ function createPressGame(playerIds, send, onEnd) {
     if (g.ended) return;
     g.ended = true;
     g.timers.forEach(clearTimeout);
-    const winners = [...g.alive];
-    // Posiciones: primero los vivos, después los muertos del último al primero
-    const order = [...winners, ...[...g.deaths].reverse()];
-    onEnd({ winners, order, waves: g.wave });
+    // Puestos: primero los vivos, después los muertos del último golpe al primero.
+    // Los que murieron en el mismo golpe comparten el puesto.
+    const ranking = [];
+    if (g.alive.size) ranking.push([...g.alive]);
+    const byWave = new Map();
+    for (const d of g.deaths) {
+      if (!byWave.has(d.wave)) byWave.set(d.wave, []);
+      byWave.get(d.wave).push(d.id);
+    }
+    [...byWave.keys()].sort((a, b) => b - a).forEach((w) => ranking.push(byWave.get(w)));
+    onEnd({ ranking, survivors: [...g.alive] });
   }
 
   function nextWave() {
@@ -118,13 +126,13 @@ function createPressGame(playerIds, send, onEnd) {
     died(id) {
       if (g.ended || !g.alive.has(id)) return false;
       g.alive.delete(id);
-      g.deaths.push(id);
+      g.deaths.push({ id, wave: g.wave });
       return true;
     },
     left(id) {
       if (g.ended) return;
       g.alive.delete(id);
-      g.deaths = g.deaths.filter((d) => d !== id); // el que se fue no aparece en el podio
+      g.deaths = g.deaths.filter((d) => d.id !== id); // el que se fue no aparece en el podio
       if (shouldEnd()) end();
     },
     stop() {

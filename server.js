@@ -3,7 +3,7 @@ const path = require("path");
 const http = require("http");
 const express = require("express");
 const { Server } = require("socket.io");
-const { createPressGame } = require("./games/prensa");
+const { createMatch, GAMES } = require("./games/match");
 
 const app = express();
 const server = http.createServer(app);
@@ -46,7 +46,8 @@ function roomState(room) {
     code: room.code,
     hostId: room.hostId,
     maxPlayers: MAX_PLAYERS,
-    state: room.game ? "game" : "lobby",
+    state: room.match ? "game" : "lobby",
+    gamesAvailable: GAMES.length,
     players: [...room.players.values()],
   };
 }
@@ -87,11 +88,11 @@ function leaveRoom(socket) {
   if (!room) return;
   room.players.delete(socket.id);
   if (room.players.size === 0) {
-    room.game?.stop();
+    room.match?.stop();
     rooms.delete(code);
     return;
   }
-  room.game?.left(socket.id);
+  room.match?.left(socket.id);
   // Si se fue el anfitrión, el siguiente pasa a serlo.
   if (room.hostId === socket.id) room.hostId = room.players.keys().next().value;
   broadcastRoom(room);
@@ -116,7 +117,7 @@ io.on("connection", (socket) => {
     const room = rooms.get(code);
     if (!room) return reply({ ok: false, error: `No existe la sala "${code}".` });
     if (room.players.size >= MAX_PLAYERS) return reply({ ok: false, error: "La sala está llena." });
-    if (room.game || room.results) return reply({ ok: false, error: "Están en plena partida. Probá en un ratito." });
+    if (room.match) return reply({ ok: false, error: "Están en plena partida. Probá cuando termine." });
     const taken = [...room.players.values()].some((p) => p.name.toLowerCase() === name.toLowerCase());
     if (taken) return reply({ ok: false, error: "Ese nombre ya está en la sala. Elegí otro." });
     leaveRoom(socket);
@@ -161,46 +162,47 @@ io.on("connection", (socket) => {
     io.to(target).emit("p:pushed", { from: socket.id, dx: num(dx / len, 1), dz: num(dz / len, 1) });
   });
   // ---- Partida ----
-  socket.on("game:start", () => {
+  socket.on("game:start", ({ games } = {}) => {
     const room = myRoom();
-    if (!room || room.hostId !== socket.id || room.game || room.results) return;
-    startPress(room);
+    if (!room || room.hostId !== socket.id || room.match) return;
+    const gameCount = Number.isInteger(games) ? Math.max(1, Math.min(16, games)) : 10;
+    startMatch(room, gameCount);
   });
 
-  socket.on("press:dead", () => {
+  // El anfitrión corta la partida y se va directo al podio
+  socket.on("match:finish", () => {
     const room = myRoom();
-    if (room?.game?.died(socket.id)) io.to(room.code).emit("p:dead", { id: socket.id });
+    if (room?.match && room.hostId === socket.id) room.match.finishNow();
+  });
+
+  // Cada minijuego avisa que alguien murió con este evento
+  socket.on("p:died", () => {
+    const room = myRoom();
+    if (room?.match?.died(socket.id)) io.to(room.code).emit("p:dead", { id: socket.id });
   });
 
   socket.on("disconnect", () => leaveRoom(socket));
 });
 
-const COUNTDOWN = 3000; // 3, 2, 1...
-const RESULTS_TIME = 7000; // cuánto se muestra el podio
-
-function startPress(room) {
+function startMatch(room, gameCount) {
   const code = room.code;
-  const ids = [...room.players.keys()];
-  const game = createPressGame(
-    ids,
-    (event, data) => io.to(code).emit(event, data),
-    (result) => {
-      if (room.game !== game) return;
-      room.game = null;
-      room.results = true; // nadie entra mientras se ve el podio
-      io.to(code).emit("game:end", result);
-      setTimeout(() => {
-        room.results = false;
+  const match = createMatch(
+    {
+      players: () => room.players,
+      emit: (event, data) => io.to(code).emit(event, data),
+      onFinish: () => {
+        if (room.match !== match) return;
+        room.match = null;
         if (!rooms.has(code)) return;
         io.to(code).emit("game:lobby");
         broadcastRoom(room);
-      }, RESULTS_TIME);
-    }
+      },
+    },
+    { gameCount }
   );
-  room.game = game;
-  io.to(code).emit("game:start", { game: "prensa", spawns: game.spawns, countdown: COUNTDOWN });
+  room.match = match;
   broadcastRoom(room);
-  game.start(COUNTDOWN);
+  match.start();
 }
 
 server.listen(PORT, () => {

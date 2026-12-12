@@ -100,6 +100,11 @@ function renderRoom() {
   start.hidden = !isHost;
   start.disabled = room.state !== "lobby";
   start.textContent = solo ? "Practicar solo" : "Empezar";
+  $("host-options").hidden = !isHost;
+  const avail = room.gamesAvailable || 1;
+  const playing = Math.min(gameCount, avail);
+  $("games-count").textContent = `${gameCount} · ${gameCount * 3} rondas`;
+  $("games-note").textContent = avail < gameCount ? `(hay ${avail} hecho${avail === 1 ? "" : "s"}: se juegan ${playing})` : "";
   $("lobby-hint").textContent = isHost
     ? solo
       ? "Pasale el link a tus amigos, o practicá solo."
@@ -161,8 +166,18 @@ function changeChar(step) {
 $("char-prev").addEventListener("click", () => changeChar(-1));
 $("char-next").addEventListener("click", () => changeChar(1));
 
+// Cuántos minijuegos por partida (cada uno son 3 rondas)
+let gameCount = Number(localStorage.getItem("gameCount")) || 10;
+function setGameCount(n) {
+  gameCount = Math.max(1, Math.min(16, n));
+  localStorage.setItem("gameCount", gameCount);
+  if (room) renderRoom();
+}
+$("games-less").addEventListener("click", () => setGameCount(gameCount - 1));
+$("games-more").addEventListener("click", () => setGameCount(gameCount + 1));
+
 $("btn-start").addEventListener("click", () => {
-  socket.emit("game:start");
+  socket.emit("game:start", { games: gameCount });
 });
 
 // --- Servidor ---

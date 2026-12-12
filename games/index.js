@@ -1,0 +1,12 @@
+// Banco de minijuegos. Para sumar uno nuevo: crear su archivo en esta carpeta y agregarlo a la lista.
+//
+// Cada minijuego exporta una función create(playerIds, send, onEnd) que devuelve:
+//   { spawns, start(countdownMs), died(id) -> bool, left(id), stop() }
+// y al terminar llama onEnd({ ranking, survivors }), donde ranking son grupos de ids por puesto.
+const { createPressGame } = require("./prensa");
+
+const GAMES = [
+  { id: "prensa", name: "La Prensa", create: createPressGame },
+];
+
+module.exports = { GAMES };

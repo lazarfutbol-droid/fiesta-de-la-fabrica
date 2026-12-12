@@ -53,6 +53,15 @@
       <p class="label">Obreros en el turno <span id="count"></span></p>
       <ul id="players"></ul>
 
+      <div id="host-options">
+        <p class="label">Minijuegos por partida <span id="games-note"></span></p>
+        <div class="char-picker">
+          <button id="games-less" class="small" aria-label="Menos minijuegos">◀</button>
+          <span id="games-count">10</span>
+          <button id="games-more" class="small" aria-label="Más minijuegos">▶</button>
+        </div>
+      </div>
+
       <p id="lobby-hint" class="hint"></p>
       <button id="btn-start" class="primary" disabled>Empezar</button>
       <button id="btn-leave" class="small ghost">Salir de la sala</button>
@@ -61,7 +70,8 @@
 
   <!-- Partida -->
   <div id="game-hud">
-    <span class="title">LA PRENSA</span>
+    <span id="hud-title" class="title">LA PRENSA</span>
+    <span id="hud-round"></span>
     <span id="hud-wave">OLEADA 0</span>
     <span id="hud-alive">VIVOS 0/0</span>
   </div>
@@ -70,10 +80,11 @@
   <div id="kill-feed"></div>
   <section id="results" class="panel" hidden>
     <div class="stripes"></div>
-    <p class="label">Fin del turno</p>
+    <p class="label">Tabla de puntos</p>
     <h2 id="results-title"></h2>
     <ol id="results-list"></ol>
     <p class="hint">Volviendo a la sala…</p>
+    <button id="btn-finish" class="small ghost" hidden>Terminar partida (ir al podio)</button>
   </section>
 
   <div id="controls">
