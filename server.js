@@ -181,6 +181,12 @@ io.on("connection", (socket) => {
     if (room?.match?.died(socket.id)) io.to(room.code).emit("p:dead", { id: socket.id });
   });
 
+  // Entregar algo en un minijuego (ej. la plancha perforada)
+  socket.on("g:submit", (data = {}) => {
+    const room = myRoom();
+    if (room?.match?.submit(socket.id, data)) socket.emit("g:submitted");
+  });
+
   // Llegar a la meta (minijuegos de carrera)
   socket.on("p:goal", () => {
     const room = myRoom();

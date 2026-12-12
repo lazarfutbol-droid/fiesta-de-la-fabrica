@@ -138,6 +138,10 @@ function createMatch(hooks, { gameCount = 10 } = {}) {
     died(id) {
       return m.current ? m.current.died(id) : false;
     },
+    /** Un jugador entregó algo (ej. su plancha en Control de Calidad). */
+    submit(id, data) {
+      return m.current?.submit ? m.current.submit(id, data) : false;
+    },
     /** Un jugador llegó a la meta (en los minijuegos de carrera). */
     goal(id) {
       return m.current?.goal ? m.current.goal(id) : false;

@@ -4,6 +4,7 @@ import { socket } from "../net.js";
 import * as world from "./world.js";
 import { createPrensa } from "./games/prensa.js";
 import { createMinas } from "./games/minas.js";
+import { createCalidad } from "./games/calidad.js";
 
 const $ = (id) => document.getElementById(id);
 
@@ -69,7 +70,7 @@ function onStart({ game, spawns, countdown, gameName, gameIndex, totalGames, rou
   const s = spawns[socket.id];
   if (s) world.teleport(s.x, s.z);
   world.setFrozen(true);
-  current.begin({ round });
+  current.begin({ round, spawns });
 
   // Cuenta regresiva
   let n = Math.round(countdown / 1000);
@@ -81,7 +82,7 @@ function onStart({ game, spawns, countdown, gameName, gameIndex, totalGames, rou
     else {
       clearInterval(countdownTimer);
       ui.bigMessage("¡A TRABAJAR!", 1000, "go");
-      world.setFrozen(false);
+      if (!current?.lockMovement) world.setFrozen(false);
     }
   }, 1000);
 }
@@ -128,6 +129,7 @@ function showTable(title, table, extra = {}, footer = "") {
 
 function onRoundEnd(d) {
   world.setFrozen(true);
+  current?.end(); // se guarda lo del minijuego mientras se ve la tabla
   clearInterval(countdownTimer);
   clearTimeout(msgTimer);
   $("big-msg").className = "";
@@ -172,6 +174,7 @@ export function init(scene, factory) {
   };
   modules.prensa = make(createPrensa);
   modules.minas = make(createMinas);
+  modules.calidad = make(createCalidad);
 
   socket.on("game:start", onStart);
   socket.on("p:dead", onDead);

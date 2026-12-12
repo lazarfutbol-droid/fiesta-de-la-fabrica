@@ -113,6 +113,13 @@ export function setMode(m, gameArea = ARENA_AREA) {
 /** ¿Estás completamente quieto? (para el detector de minas) */
 export const amIStill = () => !!me && !me.dead && me.grounded && (me.speed || 0) < 0.05 && !frozen;
 
+/** Golpe de herramienta: mueve los brazos (y los demás lo ven), sin empujar a nadie. */
+export function hammer() {
+  if (!me || me.dead) return;
+  me.char.animate(0, { pushing: true, groundY: me.pos.y });
+  socket.emit("p:act", "push");
+}
+
 /** Perdiste las piernas: más lento, sin saltar. */
 export function setLegless(on = true) {
   if (!me) return;
