@@ -137,6 +137,8 @@ function onDead({ id }) {
 function onEnd(result) {
   world.setFrozen(true);
   clearInterval(countdownTimer);
+  clearTimeout(msgTimer);
+  $("big-msg").className = ""; // que el cartel grande no tape el podio
   showResults(result);
 }
 
