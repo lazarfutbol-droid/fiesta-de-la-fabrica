@@ -391,6 +391,51 @@ body:has(#qc-panel:not([hidden])) #controls { display: none; }
 #esc-info { min-height: 1em; font-size: 13px; color: var(--amber); text-shadow: 1px 1px 0 #000; }
 body:has(#esc-panel:not([hidden])) #controls { display: none; }
 
+/* ---- Hora de Salida: la mira del Capataz ---- */
+body.hunter #game { cursor: crosshair; }
+#hunt-hud { position: fixed; inset: 0; pointer-events: none; z-index: 3; }
+#hunt-hud[hidden] { display: none; }
+#hunt-scope { position: absolute; inset: 0; display: none; }
+#hunt-scope.on {
+  display: block;
+  background: radial-gradient(circle at center, transparent 0 32vmin, rgba(0, 0, 0, 0.92) 33vmin);
+}
+#hunt-scope .cross {
+  position: absolute;
+  left: 50%;
+  top: 50%;
+  width: 40px;
+  height: 40px;
+  transform: translate(-50%, -50%);
+  background:
+    linear-gradient(#ff3a2a, #ff3a2a) center / 2px 100% no-repeat,
+    linear-gradient(#ff3a2a, #ff3a2a) center / 100% 2px no-repeat;
+}
+#hunt-reload {
+  position: absolute;
+  left: 50%;
+  bottom: 60px;
+  transform: translateX(-50%);
+  width: 180px;
+  height: 10px;
+  background: rgba(0, 0, 0, 0.7);
+  border: 2px solid var(--metal);
+}
+#hunt-reload span { display: block; height: 100%; width: 100%; background: var(--red); }
+#hunt-reload.ready span { background: #5fe07a; }
+#hunt-help {
+  position: absolute;
+  left: 50%;
+  bottom: 20px;
+  transform: translateX(-50%);
+  padding: 4px 10px;
+  font-size: 12px;
+  color: var(--dim);
+  background: rgba(0, 0, 0, 0.6);
+  white-space: nowrap;
+}
+body.hunter #controls { display: none; }
+
 #toast {
   position: fixed;
   left: 50%;

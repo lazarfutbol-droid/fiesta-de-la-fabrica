@@ -81,6 +81,11 @@ function createMatch(hooks, { gameCount = 10, only = null } = {}) {
     const ctx = {
       positions: (only) =>
         (only || ids).map((id) => hooks.players().get(id)?.s).filter(Boolean).map((s) => ({ x: s.x, z: s.z })),
+      positionsById: (only) =>
+        (only || ids)
+          .map((id) => ({ id, s: hooks.players().get(id)?.s }))
+          .filter((p) => p.s)
+          .map((p) => ({ id: p.id, x: p.s.x, z: p.s.z })),
     };
     m.current = def.create(ids, hooks.emit, (result) => endRound(result), m.shared, ctx);
     hooks.emit("game:start", { ...info(), spawns: m.current.spawns, countdown: COUNTDOWN });
@@ -139,6 +144,10 @@ function createMatch(hooks, { gameCount = 10, only = null } = {}) {
     },
     died(id) {
       return m.current ? m.current.died(id) : false;
+    },
+    /** Una acción propia del minijuego (ej. el Capataz dispara). */
+    act(id, data) {
+      return m.current?.act ? m.current.act(id, data) : false;
     },
     /** Un jugador entregó algo (ej. su plancha en Control de Calidad). */
     submit(id, data) {

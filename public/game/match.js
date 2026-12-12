@@ -6,6 +6,7 @@ import { createPrensa } from "./games/prensa.js";
 import { createMinas } from "./games/minas.js";
 import { createCalidad } from "./games/calidad.js";
 import { createEscalera } from "./games/escalera.js";
+import { createCapataz } from "./games/capataz.js";
 
 const $ = (id) => document.getElementById(id);
 
@@ -177,6 +178,7 @@ export function init(scene, factory) {
   modules.minas = make(createMinas);
   modules.calidad = make(createCalidad);
   modules.escalera = make(createEscalera);
+  modules.capataz = make(createCapataz);
 
   socket.on("game:start", onStart);
   socket.on("p:dead", onDead);

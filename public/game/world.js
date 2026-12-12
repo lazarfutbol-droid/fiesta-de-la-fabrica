@@ -113,6 +113,16 @@ export function setMode(m, gameArea = ARENA_AREA) {
 /** ¿Estás completamente quieto? (para el detector de minas) */
 export const amIStill = () => !!me && !me.dead && me.grounded && (me.speed || 0) < 0.05 && !frozen;
 
+/** Más lento o más rápido (ej. herido = 0.7). */
+export function setSpeedFactor(f) {
+  if (me) me.speedFactor = f;
+}
+
+/** Los demás jugadores (para minijuegos que les apuntan, ej. el Capataz). */
+export function getOthers() {
+  return [...others.entries()].map(([id, o]) => ({ id, group: o.char.group, pos: o.pos, dead: !!o.dead }));
+}
+
 /**
  * Modo "guiado": el minijuego decide dónde está tu personaje (ej. sobre una escalera mecánica).
  * Sin gravedad ni teclas de movimiento; igual se anima y se envía la posición a los demás.
@@ -308,6 +318,15 @@ function collide(p, prevX, prevZ) {
   if (mode === "game") {
     p.x = THREE.MathUtils.clamp(p.x, area.minX, area.maxX);
     p.z = THREE.MathUtils.clamp(p.z, area.minZ, area.maxZ);
+    // Obstáculos propios del minijuego (ej. coberturas del patio)
+    for (const [cx, cz, hw, hd] of area.rects || []) {
+      const ex = hw + RADIUS, ez = hd + RADIUS;
+      const dx = p.x - cx, dz = p.z - cz;
+      if (Math.abs(dx) < ex && Math.abs(dz) < ez) {
+        if (ex - Math.abs(dx) < ez - Math.abs(dz)) p.x = cx + Math.sign(dx || 1) * ex;
+        else p.z = cz + Math.sign(dz || 1) * ez;
+      }
+    }
   } else {
     p.x = THREE.MathUtils.clamp(p.x, -BOUNDS.x, BOUNDS.x);
     p.z = THREE.MathUtils.clamp(p.z, -BOUNDS.z, BOUNDS.z);
@@ -421,7 +440,7 @@ function updateMe(dt) {
   me.knock.multiplyScalar(Math.exp(-dt * 4));
 
   const prevX = me.pos.x, prevZ = me.pos.z;
-  const speedNow = me.legless ? SPEED * 0.42 : SPEED;
+  const speedNow = (me.legless ? SPEED * 0.42 : SPEED) * (me.speedFactor ?? 1);
   me.pos.x += (ix * speedNow + me.knock.x) * dt;
   me.pos.z += (iz * speedNow + me.knock.z) * dt;
   me.vel.y -= GRAVITY * dt;
@@ -478,6 +497,14 @@ export function update(dt, camera) {
   updateMe(dt);
   updateOthers(dt);
   if (!camera) return; // cámara libre (modo de prueba)
+
+  if (mode === "game" && area.cam === "custom") {
+    // La cámara la maneja el minijuego (ej. la mira del Capataz); acá solo van los nombres
+    camera.updateMatrixWorld();
+    placeLabel(me.label, me.pos, camera, me.dead);
+    for (const o of others.values()) placeLabel(o.label, o.pos, camera, o.dead);
+    return;
+  }
 
   let want, look;
   if (mode === "game" && area.cam === "fixed") {
