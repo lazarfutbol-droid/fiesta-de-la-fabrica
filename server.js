@@ -162,11 +162,11 @@ io.on("connection", (socket) => {
     io.to(target).emit("p:pushed", { from: socket.id, dx: num(dx / len, 1), dz: num(dz / len, 1) });
   });
   // ---- Partida ----
-  socket.on("game:start", ({ games } = {}) => {
+  socket.on("game:start", ({ games, only } = {}) => {
     const room = myRoom();
     if (!room || room.hostId !== socket.id || room.match) return;
     const gameCount = Number.isInteger(games) ? Math.max(1, Math.min(16, games)) : 10;
-    startMatch(room, gameCount);
+    startMatch(room, gameCount, typeof only === "string" ? only : null);
   });
 
   // El anfitrión corta la partida y se va directo al podio
@@ -204,7 +204,7 @@ io.on("connection", (socket) => {
   socket.on("disconnect", () => leaveRoom(socket));
 });
 
-function startMatch(room, gameCount) {
+function startMatch(room, gameCount, only = null) {
   const code = room.code;
   const match = createMatch(
     {
@@ -218,7 +218,7 @@ function startMatch(room, gameCount) {
         broadcastRoom(room);
       },
     },
-    { gameCount }
+    { gameCount, only }
   );
   room.match = match;
   broadcastRoom(room);

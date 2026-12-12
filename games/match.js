@@ -36,9 +36,11 @@ function pointsFor(ranking, survivors = []) {
  * Crea una partida en una sala.
  * hooks: { players() -> Map, emit(evento, datos), onFinish() }
  */
-function createMatch(hooks, { gameCount = 10 } = {}) {
+function createMatch(hooks, { gameCount = 10, only = null } = {}) {
   const count = Math.max(1, Math.min(gameCount, GAMES.length));
-  const plan = shuffle([...GAMES]).slice(0, count);
+  // "only": jugar un minijuego en particular (para practicar o probar)
+  const chosen = GAMES.find((g) => g.id === only);
+  const plan = chosen ? [chosen] : shuffle([...GAMES]).slice(0, count);
   const scores = new Map([...hooks.players().keys()].map((id) => [id, 0]));
 
   const m = {

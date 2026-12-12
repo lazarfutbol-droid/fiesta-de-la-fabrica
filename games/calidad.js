@@ -1,7 +1,11 @@
-// Minijuego "Control de Calidad": La Máquina muestra un molde (qué cuadrados de una plancha 4x4 van perforados),
-// se oculta, y cada obrero tiene que perforar exactamente esos. El que falla, queda afuera.
+// Minijuego "Control de Calidad": La Máquina muestra un bloque de 3x3x3 cubitos con algunos sacados,
+// se oculta, y cada obrero tiene que sacar exactamente esos mismos. El que falla, queda afuera.
+//
+// Cubito i = x + 3*y + 9*z (x, y, z de 0 a 2). El bloque se ve desde la diagonal (+x, +y, +z):
+// un cubito se puede sacar si alguna de sus caras hacia la cámara está al aire.
 
-const SIZE = 16; // plancha 4x4
+const N = 3;
+const SIZE = N * N * N; // 27 cubitos
 const SHOW_BLANK = 1000; // plancha entera
 const SHOW_MOLD = 3000; // molde para memorizar
 const GRACE = 700; // margen para que llegue lo que envió cada uno
@@ -9,19 +13,29 @@ const RESULT_TIME = 2600; // se muestra quién aprobó antes del turno siguiente
 const MAX_TURNS = 14; // jugando solo, si llegás acá, ganaste
 
 const holesFor = (turn) => Math.min(4 + turn, 10);
-const secondsFor = (turn) => Math.max(12 - turn, 5);
+const secondsFor = (turn) => Math.max(13 - turn, 5);
 
+const idx = (x, y, z) => x + N * y + N * N * z;
+// ¿Se ve (y se puede golpear) este cubito, dado lo que ya se sacó?
+function exposed(i, removed) {
+  const x = i % N, y = Math.floor(i / N) % N, z = Math.floor(i / (N * N));
+  return [[x + 1, y, z], [x, y + 1, z], [x, y, z + 1]].some(
+    ([a, b, c]) => a >= N || b >= N || c >= N || removed.has(idx(a, b, c))
+  );
+}
+
+// Saca cubitos de a uno, siempre uno que se vea: así el molde siempre se puede tallar.
 function randomMold(count) {
-  const all = [...Array(SIZE).keys()];
-  for (let i = all.length - 1; i > 0; i--) {
-    const j = Math.floor(Math.random() * (i + 1));
-    [all[i], all[j]] = [all[j], all[i]];
+  const removed = new Set();
+  while (removed.size < count) {
+    const options = [...Array(SIZE).keys()].filter((i) => !removed.has(i) && exposed(i, removed));
+    removed.add(options[Math.floor(Math.random() * options.length)]);
   }
-  return all.slice(0, count).sort((a, b) => a - b);
+  return [...removed].sort((a, b) => a - b);
 }
 
 const LINES = [
-  "Memoricen. Perforen. Entreguen.",
+  "Miren la pieza. Tállenla igual. Entreguen.",
   "Una pieza mal hecha es un obrero menos.",
   "Precisión, por favor. Tengo cuotas.",
   "El molde no se repite. Ustedes tampoco.",
@@ -142,4 +156,4 @@ function createQualityGame(playerIds, send, onEnd) {
   };
 }
 
-module.exports = { createQualityGame, holesFor, secondsFor };
+module.exports = { createQualityGame, holesFor, secondsFor, randomMold, exposed };
