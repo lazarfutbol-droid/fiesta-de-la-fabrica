@@ -447,14 +447,21 @@ function updateMe(dt) {
   me.pos.y += me.vel.y * dt;
   collide(me.pos, prevX, prevZ);
 
-  const ground = groundAt(me.pos.x, me.pos.z);
-  if (me.pos.y <= ground) {
+  // Piso: el del minijuego si tiene uno propio (puede haber huecos = null), si no el de la fábrica
+  let ground = mode === "game" && area.groundAt ? area.groundAt(me.pos.x, me.pos.z) : groundAt(me.pos.x, me.pos.z);
+  // Si ya caíste por debajo del piso, no te "sube" de golpe al pasar por abajo
+  if (ground !== null && me.pos.y < ground - 1.2) ground = null;
+  if (ground !== null && me.pos.y <= ground) {
     // Subir el escalón de la arena caminando
     me.pos.y = ground;
     me.vel.y = 0;
     me.grounded = true;
-  } else if (me.pos.y > ground + 0.05) {
+  } else if (ground === null || me.pos.y > ground + 0.05) {
     me.grounded = false;
+  }
+  if (me.pos.y < -40) {
+    me.pos.y = -40;
+    me.vel.y = 0;
   }
 
   const speed = Math.hypot(me.pos.x - prevX, me.pos.z - prevZ) / Math.max(dt, 0.0001);
@@ -517,9 +524,10 @@ export function update(dt, camera) {
     look = me.pos.clone().add(new THREE.Vector3(0, 0, -4));
   } else if (mode === "game") {
     // En partida se ve toda la arena: la cámara sigue un poco a tu obrero, y si moriste mira al centro.
-    const focus = me.dead ? new THREE.Vector3(0, ARENA.height, 0) : me.pos.clone().multiplyScalar(0.35);
+    const baseY = area.baseY ?? ARENA.height; // altura del piso del minijuego
+    const focus = me.dead ? new THREE.Vector3(0, baseY, 0) : me.pos.clone().multiplyScalar(0.35).setY(baseY);
     want = focus.clone().add(GAME_CAM_OFFSET);
-    look = focus.clone().setY(ARENA.height + 0.3);
+    look = focus.clone().setY(baseY + 0.3);
   } else {
     want = me.pos.clone().add(CAM_OFFSET);
     want.z = Math.min(want.z, 19.5); // que no se salga por la pared de atrás
