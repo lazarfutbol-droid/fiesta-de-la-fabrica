@@ -9,6 +9,7 @@ const { createQualityGame } = require("./calidad");
 const { createEscalatorGame } = require("./escalera");
 const { createHuntGame } = require("./capataz");
 const { createFloorGame } = require("./piso");
+const { createSawGame } = require("./sierras");
 
 const GAMES = [
   { id: "prensa", name: "La Prensa", create: createPressGame },
@@ -17,6 +18,7 @@ const GAMES = [
   { id: "escalera", name: "Contramano", create: createEscalatorGame },
   { id: "capataz", name: "Hora de Salida", create: createHuntGame },
   { id: "piso", name: "Inventario", create: createFloorGame },
+  { id: "sierras", name: "Sierras Sueltas", create: createSawGame },
 ];
 
 module.exports = { GAMES };
