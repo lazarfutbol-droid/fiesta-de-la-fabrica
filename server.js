@@ -17,7 +17,7 @@ app.use("/vendor/three", express.static(path.join(__dirname, "node_modules", "th
 app.get("/health", (req, res) => res.json({ ok: true, rooms: rooms.size }));
 
 // ---------------- Salas ----------------
-const MAX_PLAYERS = 8;
+const MAX_PLAYERS = 5; // el juego está pensado para hasta 5 (ej. 5 escaleras en Contramano)
 const CODE_LETTERS = "ABCDEFGHJKLMNPQRSTUVWXYZ"; // sin I ni O para no confundir con 1 y 0
 const COLORS = ["#d9822b", "#3f8fd2", "#c94a3f", "#5fae57", "#e0c341", "#9a5fc9", "#4fb8b0", "#d76fa4"];
 

@@ -359,6 +359,38 @@ body.in-game #game-hud { display: flex; }
 #qc-panel .hint { margin: 0; }
 body:has(#qc-panel:not([hidden])) #controls { display: none; }
 
+/* ---- Contramano: flechas ---- */
+#esc-panel {
+  position: fixed;
+  left: 50%;
+  bottom: 18px;
+  transform: translateX(-50%);
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 4px;
+  pointer-events: none;
+  z-index: 4;
+}
+#esc-panel[hidden] { display: none; }
+#esc-seq { display: flex; gap: 8px; align-items: center; }
+.esc-arrow {
+  display: grid;
+  place-items: center;
+  width: 44px;
+  height: 44px;
+  font-size: 26px;
+  font-weight: bold;
+  color: #5fe07a;
+  background: rgba(8, 16, 8, 0.85);
+  border: 2px solid #2a4a2a;
+  opacity: 0.55;
+}
+.esc-arrow.now { width: 64px; height: 64px; font-size: 40px; opacity: 1; border-color: #5fe07a; box-shadow: 0 0 12px rgba(95, 224, 122, 0.5); }
+#esc-panel.locked .esc-arrow.now { color: var(--red); border-color: var(--red); box-shadow: 0 0 12px rgba(201, 74, 63, 0.6); }
+#esc-info { min-height: 1em; font-size: 13px; color: var(--amber); text-shadow: 1px 1px 0 #000; }
+body:has(#esc-panel:not([hidden])) #controls { display: none; }
+
 #toast {
   position: fixed;
   left: 50%;

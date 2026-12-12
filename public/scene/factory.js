@@ -354,6 +354,7 @@ export function buildFactory(scene) {
   return {
     root,
     pressHead: head, // el minijuego de la prensa lo esconde y usa sus propias prensas
+    pressFrame: press, // columnas y vigas de la prensa (algún minijuego las esconde para que no tapen)
     update(t, dt) {
       for (const u of updaters) u(t, dt);
     },

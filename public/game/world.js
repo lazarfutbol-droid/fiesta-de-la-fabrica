@@ -113,6 +113,20 @@ export function setMode(m, gameArea = ARENA_AREA) {
 /** ¿Estás completamente quieto? (para el detector de minas) */
 export const amIStill = () => !!me && !me.dead && me.grounded && (me.speed || 0) < 0.05 && !frozen;
 
+/**
+ * Modo "guiado": el minijuego decide dónde está tu personaje (ej. sobre una escalera mecánica).
+ * Sin gravedad ni teclas de movimiento; igual se anima y se envía la posición a los demás.
+ */
+export function setScripted(on) {
+  if (me) me.scripted = on;
+}
+export function placeMe(x, y, z, ry = Math.PI, speed = 0) {
+  if (!me || me.dead) return;
+  me.pos.set(x, y, z);
+  me.ry = ry;
+  me.scriptSpeed = speed;
+}
+
 /** Golpe de herramienta: mueve los brazos (y los demás lo ven), sin empujar a nadie. */
 export function hammer() {
   if (!me || me.dead) return;
@@ -347,9 +361,29 @@ function tryPush() {
   }
 }
 
+function sendPosition(dt) {
+  sendT += dt;
+  if (sendT < SEND_EVERY) return;
+  sendT = 0;
+  const s = { x: +me.pos.x.toFixed(2), y: +me.pos.y.toFixed(2), z: +me.pos.z.toFixed(2), ry: +me.ry.toFixed(2) };
+  const key = `${s.x},${s.y},${s.z},${s.ry}`;
+  if (key !== lastSent) {
+    lastSent = key;
+    socket.volatile.emit("p:move", s);
+  }
+}
+
 function updateMe(dt) {
   if (me.dead) {
     pushQueued = false;
+    return;
+  }
+  if (me.scripted) {
+    pushQueued = false;
+    me.char.body.rotation.y = me.ry;
+    me.char.animate(dt, { speed: me.scriptSpeed || 0, grounded: true, pushing: me.pushing, groundY: me.pos.y });
+    me.pushing = false;
+    sendPosition(dt);
     return;
   }
   // Dirección según teclas (la cámara mira hacia -z)
@@ -409,17 +443,7 @@ function updateMe(dt) {
   me.char.body.rotation.y = me.ry;
   me.char.animate(dt, { speed, grounded: me.grounded, pushing: me.pushing, groundY: ground });
 
-  // Enviar posición
-  sendT += dt;
-  if (sendT >= SEND_EVERY) {
-    sendT = 0;
-    const s = { x: +me.pos.x.toFixed(2), y: +me.pos.y.toFixed(2), z: +me.pos.z.toFixed(2), ry: +me.ry.toFixed(2) };
-    const key = `${s.x},${s.y},${s.z},${s.ry}`;
-    if (key !== lastSent) {
-      lastSent = key;
-      socket.volatile.emit("p:move", s);
-    }
-  }
+  sendPosition(dt);
 }
 
 function updateOthers(dt) {
@@ -431,8 +455,9 @@ function updateOthers(dt) {
       o.pos.y = groundAt(o.pos.x, o.pos.z);
       continue;
     }
-    const prevX = o.pos.x, prevZ = o.pos.z;
+    const prevX = o.pos.x, prevY = o.pos.y, prevZ = o.pos.z;
     o.pos.lerp(o.target, k);
+    o.vy = (o.pos.y - prevY) / Math.max(dt, 0.0001);
     let diff = o.targetRy - o.ry;
     diff = Math.atan2(Math.sin(diff), Math.cos(diff));
     o.ry += diff * k;
@@ -440,7 +465,9 @@ function updateOthers(dt) {
     const speed = Math.hypot(o.pos.x - prevX, o.pos.z - prevZ) / Math.max(dt, 0.0001);
     o.speed += (speed - o.speed) * k;
     const ground = groundAt(o.pos.x, o.pos.z);
-    o.char.animate(dt, { speed: o.speed, grounded: o.pos.y <= ground + 0.05, pushing: o.pushing, groundY: ground });
+    // Parado en el piso, o sobre algo que casi no sube ni baja (ej. una escalera): no está saltando
+    const grounded = o.pos.y <= ground + 0.05 || (mode === "game" && Math.abs(o.vy) < 2.5);
+    o.char.animate(dt, { speed: o.speed, grounded, pushing: o.pushing, groundY: grounded ? o.pos.y : ground });
     o.pushing = false;
   }
 }
@@ -453,7 +480,11 @@ export function update(dt, camera) {
   if (!camera) return; // cámara libre (modo de prueba)
 
   let want, look;
-  if (mode === "game" && area.cam === "follow") {
+  if (mode === "game" && area.cam === "fixed") {
+    // Cámara quieta que elige el minijuego
+    want = area.camPos.clone();
+    look = area.camLook.clone();
+  } else if (mode === "game" && area.cam === "follow") {
     // Carrera: la cámara va detrás tuyo y mira hacia adelante (hacia -z)
     want = me.pos.clone().add(FOLLOW_CAM_OFFSET);
     look = me.pos.clone().add(new THREE.Vector3(0, 0, -4));
