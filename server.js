@@ -1,0 +1,208 @@
+// Servidor del juego: entrega la página y maneja las salas de jugadores.
+const path = require("path");
+const http = require("http");
+const express = require("express");
+const { Server } = require("socket.io");
+const { createPressGame } = require("./games/prensa");
+
+const app = express();
+const server = http.createServer(app);
+const io = new Server(server);
+
+// Render (y otros hostings) eligen el puerto con la variable PORT.
+const PORT = process.env.PORT || 3000;
+
+app.use(express.static(path.join(__dirname, "public")));
+app.use("/vendor/three", express.static(path.join(__dirname, "node_modules", "three", "build")));
+app.get("/health", (req, res) => res.json({ ok: true, rooms: rooms.size }));
+
+// ---------------- Salas ----------------
+const MAX_PLAYERS = 8;
+const CODE_LETTERS = "ABCDEFGHJKLMNPQRSTUVWXYZ"; // sin I ni O para no confundir con 1 y 0
+const COLORS = ["#d9822b", "#3f8fd2", "#c94a3f", "#5fae57", "#e0c341", "#9a5fc9", "#4fb8b0", "#d76fa4"];
+
+/** code -> { code, hostId, players: Map<socketId, {id, name, color}> } */
+const rooms = new Map();
+
+function newCode() {
+  let code;
+  do {
+    code = Array.from({ length: 4 }, () => CODE_LETTERS[Math.floor(Math.random() * CODE_LETTERS.length)]).join("");
+  } while (rooms.has(code));
+  return code;
+}
+
+function cleanName(name) {
+  return String(name || "").replace(/\s+/g, " ").trim().slice(0, 16);
+}
+
+function freeColor(room) {
+  const used = new Set([...room.players.values()].map((p) => p.color));
+  return COLORS.find((c) => !used.has(c)) || COLORS[0];
+}
+
+function roomState(room) {
+  return {
+    code: room.code,
+    hostId: room.hostId,
+    maxPlayers: MAX_PLAYERS,
+    state: room.game ? "game" : "lobby",
+    players: [...room.players.values()],
+  };
+}
+
+function broadcastRoom(room) {
+  io.to(room.code).emit("room", roomState(room));
+}
+
+const CHAR_COUNT = 4; // personajes disponibles (ver public/scene/character.js)
+
+// El personaje menos usado en la sala (si empatan, uno al azar).
+function freeChar(room) {
+  const count = Array(CHAR_COUNT).fill(0);
+  for (const p of room.players.values()) count[p.char]++;
+  const min = Math.min(...count);
+  const pool = [...count.keys()].filter((i) => count[i] === min);
+  return pool[Math.floor(Math.random() * pool.length)];
+}
+
+function addPlayer(socket, room, name) {
+  room.players.set(socket.id, {
+    id: socket.id,
+    name,
+    color: freeColor(room),
+    char: freeChar(room),
+    s: null, // última posición conocida
+  });
+  socket.join(room.code);
+  socket.data.roomCode = room.code;
+}
+
+function leaveRoom(socket) {
+  const code = socket.data.roomCode;
+  if (!code) return;
+  socket.data.roomCode = null;
+  socket.leave(code);
+  const room = rooms.get(code);
+  if (!room) return;
+  room.players.delete(socket.id);
+  if (room.players.size === 0) {
+    room.game?.stop();
+    rooms.delete(code);
+    return;
+  }
+  room.game?.left(socket.id);
+  // Si se fue el anfitrión, el siguiente pasa a serlo.
+  if (room.hostId === socket.id) room.hostId = room.players.keys().next().value;
+  broadcastRoom(room);
+}
+
+io.on("connection", (socket) => {
+  socket.on("room:create", ({ name } = {}, reply = () => {}) => {
+    name = cleanName(name);
+    if (!name) return reply({ ok: false, error: "Poné tu nombre." });
+    leaveRoom(socket);
+    const room = { code: newCode(), hostId: socket.id, players: new Map() };
+    rooms.set(room.code, room);
+    addPlayer(socket, room, name);
+    reply({ ok: true, room: roomState(room) });
+    broadcastRoom(room);
+  });
+
+  socket.on("room:join", ({ name, code } = {}, reply = () => {}) => {
+    name = cleanName(name);
+    code = String(code || "").trim().toUpperCase();
+    if (!name) return reply({ ok: false, error: "Poné tu nombre." });
+    const room = rooms.get(code);
+    if (!room) return reply({ ok: false, error: `No existe la sala "${code}".` });
+    if (room.players.size >= MAX_PLAYERS) return reply({ ok: false, error: "La sala está llena." });
+    if (room.game || room.results) return reply({ ok: false, error: "Están en plena partida. Probá en un ratito." });
+    const taken = [...room.players.values()].some((p) => p.name.toLowerCase() === name.toLowerCase());
+    if (taken) return reply({ ok: false, error: "Ese nombre ya está en la sala. Elegí otro." });
+    leaveRoom(socket);
+    addPlayer(socket, room, name);
+    reply({ ok: true, room: roomState(room) });
+    broadcastRoom(room);
+  });
+
+  socket.on("room:leave", () => leaveRoom(socket));
+
+  // Elegir personaje
+  socket.on("p:char", (char) => {
+    const room = rooms.get(socket.data.roomCode);
+    const me = room?.players.get(socket.id);
+    if (!me || !Number.isInteger(char) || char < 0 || char >= CHAR_COUNT) return;
+    me.char = char;
+    broadcastRoom(room);
+  });
+
+  // ---- Movimiento de los obreros ----
+  const myRoom = () => rooms.get(socket.data.roomCode);
+  const num = (v, max) => (Number.isFinite(v) ? Math.max(-max, Math.min(max, v)) : 0);
+
+  socket.on("p:move", (s = {}) => {
+    const room = myRoom();
+    const me = room?.players.get(socket.id);
+    if (!me) return;
+    me.s = { x: num(s.x, 50), y: num(s.y, 50), z: num(s.z, 50), ry: num(s.ry, 10) };
+    socket.to(room.code).volatile.emit("p:move", { id: socket.id, ...me.s });
+  });
+
+  socket.on("p:act", (act) => {
+    const room = myRoom();
+    if (!room || act !== "push") return;
+    socket.to(room.code).emit("p:act", { id: socket.id, act });
+  });
+
+  socket.on("p:push", ({ target, dx, dz } = {}) => {
+    const room = myRoom();
+    if (!room || !room.players.has(target) || target === socket.id) return;
+    const len = Math.hypot(dx, dz) || 1;
+    io.to(target).emit("p:pushed", { from: socket.id, dx: num(dx / len, 1), dz: num(dz / len, 1) });
+  });
+  // ---- Partida ----
+  socket.on("game:start", () => {
+    const room = myRoom();
+    if (!room || room.hostId !== socket.id || room.game || room.results) return;
+    startPress(room);
+  });
+
+  socket.on("press:dead", () => {
+    const room = myRoom();
+    if (room?.game?.died(socket.id)) io.to(room.code).emit("p:dead", { id: socket.id });
+  });
+
+  socket.on("disconnect", () => leaveRoom(socket));
+});
+
+const COUNTDOWN = 3000; // 3, 2, 1...
+const RESULTS_TIME = 7000; // cuánto se muestra el podio
+
+function startPress(room) {
+  const code = room.code;
+  const ids = [...room.players.keys()];
+  const game = createPressGame(
+    ids,
+    (event, data) => io.to(code).emit(event, data),
+    (result) => {
+      if (room.game !== game) return;
+      room.game = null;
+      room.results = true; // nadie entra mientras se ve el podio
+      io.to(code).emit("game:end", result);
+      setTimeout(() => {
+        room.results = false;
+        if (!rooms.has(code)) return;
+        io.to(code).emit("game:lobby");
+        broadcastRoom(room);
+      }, RESULTS_TIME);
+    }
+  );
+  room.game = game;
+  io.to(code).emit("game:start", { game: "prensa", spawns: game.spawns, countdown: COUNTDOWN });
+  broadcastRoom(room);
+  game.start(COUNTDOWN);
+}
+
+server.listen(PORT, () => {
+  console.log(`Servidor listo en http://localhost:${PORT}`);
+});

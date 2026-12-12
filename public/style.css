@@ -1,0 +1,342 @@
+:root {
+  --bg: #0d0c0a;
+  --panel: rgba(28, 25, 20, 0.92);
+  --metal: #3a352c;
+  --text: #d8cfb8;
+  --dim: #8c8370;
+  --amber: #e0a23a;
+  --red: #c94a3f;
+  --hazard: repeating-linear-gradient(-45deg, #e0a23a 0 14px, #1a1712 14px 28px);
+}
+
+* { box-sizing: border-box; }
+
+html, body {
+  margin: 0;
+  height: 100%;
+  background: var(--bg);
+  overflow: hidden;
+  font-family: "Courier New", monospace;
+  color: var(--text);
+}
+
+#game {
+  position: fixed;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  image-rendering: pixelated; /* baja resolución agrandada sin suavizar: look retro */
+}
+
+#ui {
+  position: fixed;
+  inset: 0;
+  display: grid;
+  place-items: center;
+  padding: 16px;
+  overflow-y: auto;
+}
+/* En pantallas anchas el panel va a la izquierda para dejar ver la fábrica. */
+@media (min-width: 900px) {
+  #ui { place-items: center start; padding-left: 6vw; }
+}
+
+.panel {
+  position: relative;
+  width: min(380px, 100%);
+  padding: 34px 26px 22px;
+  background: var(--panel);
+  border: 2px solid var(--metal);
+  box-shadow: 0 0 0 4px #000, 8px 8px 0 4px rgba(0, 0, 0, 0.6);
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+.panel[hidden] { display: none; }
+
+.stripes {
+  position: absolute;
+  left: 0; right: 0; top: 0;
+  height: 12px;
+  background: var(--hazard);
+  border-bottom: 2px solid #000;
+}
+
+h1 {
+  margin: 0;
+  font-size: 30px;
+  line-height: 1.05;
+  letter-spacing: 3px;
+  color: var(--amber);
+  text-shadow: 3px 3px 0 #000;
+}
+
+.tagline { margin: 0 0 8px; color: var(--dim); font-size: 13px; }
+
+label, .label {
+  margin: 6px 0 0;
+  font-size: 12px;
+  text-transform: uppercase;
+  letter-spacing: 2px;
+  color: var(--dim);
+}
+
+input {
+  width: 100%;
+  padding: 11px 12px;
+  font: inherit;
+  font-size: 17px;
+  color: var(--text);
+  background: #12100c;
+  border: 2px solid var(--metal);
+  outline: none;
+}
+input:focus { border-color: var(--amber); }
+
+.code-input { text-transform: uppercase; letter-spacing: 6px; text-align: center; font-weight: bold; }
+
+button {
+  padding: 11px 14px;
+  font: inherit;
+  font-size: 16px;
+  font-weight: bold;
+  color: var(--text);
+  background: var(--metal);
+  border: 2px solid #000;
+  box-shadow: 3px 3px 0 #000;
+  cursor: pointer;
+}
+button:hover:not(:disabled) { filter: brightness(1.2); }
+button:active:not(:disabled) { transform: translate(2px, 2px); box-shadow: 1px 1px 0 #000; }
+button:disabled { opacity: 0.45; cursor: not-allowed; }
+button.primary { background: var(--amber); color: #1a1712; }
+button.small { font-size: 13px; padding: 8px 10px; }
+button.ghost { background: transparent; border-color: var(--metal); box-shadow: none; color: var(--dim); }
+
+.row { display: flex; gap: 8px; }
+.row input { flex: 1; }
+
+.divider {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  margin: 8px 0 2px;
+  font-size: 12px;
+  color: var(--dim);
+}
+.divider::before, .divider::after { content: ""; flex: 1; height: 2px; background: var(--metal); }
+
+.error { min-height: 1.2em; margin: 0; color: var(--red); font-size: 14px; }
+.conn { margin: 0; font-size: 12px; color: var(--dim); }
+.hint { margin: 4px 0 0; font-size: 13px; color: var(--dim); text-align: center; }
+
+.room-code {
+  font-size: 54px;
+  font-weight: bold;
+  letter-spacing: 12px;
+  text-align: center;
+  color: var(--amber);
+  text-shadow: 3px 3px 0 #000;
+  padding: 4px 0 2px 12px;
+  background: #12100c;
+  border: 2px dashed var(--metal);
+}
+
+.char-picker { display: flex; align-items: center; gap: 8px; }
+.char-picker span {
+  flex: 1;
+  text-align: center;
+  font-weight: bold;
+  color: var(--amber);
+  padding: 6px 0;
+  background: #12100c;
+  border: 2px solid var(--metal);
+}
+
+#players {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+#players li {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 8px 10px;
+  background: #12100c;
+  border-left: 6px solid var(--c);
+  font-size: 16px;
+}
+#players li .who { font-size: 11px; color: var(--dim); }
+#players li .tag { margin-left: auto; font-size: 11px; color: var(--dim); text-transform: uppercase; letter-spacing: 1px; }
+#players li.me { outline: 1px solid var(--metal); }
+
+/* ---- En la sala: panel chico arriba a la izquierda, la fábrica se ve y se juega ---- */
+body.in-room #ui {
+  place-items: start;
+  padding: 12px;
+  pointer-events: none;
+}
+body.in-room .panel {
+  pointer-events: auto;
+  width: min(270px, 100%);
+  padding: 22px 14px 12px;
+  gap: 6px;
+  background: rgba(20, 18, 14, 0.82);
+}
+body.in-room .room-code { font-size: 30px; letter-spacing: 8px; padding-left: 8px; }
+body.in-room #players li { padding: 5px 8px; font-size: 14px; }
+body.in-room button { font-size: 13px; padding: 8px 10px; }
+
+#labels { position: fixed; inset: 0; pointer-events: none; overflow: hidden; }
+.name-label {
+  position: absolute;
+  left: 0;
+  top: 0;
+  padding: 1px 6px;
+  font-size: 13px;
+  font-weight: bold;
+  white-space: nowrap;
+  color: #e8dfc8;
+  background: rgba(0, 0, 0, 0.6);
+  border-bottom: 2px solid var(--c);
+  text-shadow: 1px 1px 0 #000;
+}
+.name-label.me { color: var(--amber); }
+
+#controls {
+  position: fixed;
+  left: 50%;
+  bottom: 14px;
+  transform: translateX(-50%);
+  display: none;
+  gap: 14px;
+  flex-wrap: wrap;
+  justify-content: center;
+  padding: 6px 12px;
+  font-size: 13px;
+  color: var(--dim);
+  background: rgba(0, 0, 0, 0.6);
+  border: 1px solid var(--metal);
+  pointer-events: none;
+}
+#controls b { color: var(--amber); }
+body.in-room #controls { display: flex; }
+
+/* ---- Partida ---- */
+body.in-game #ui { display: none; }
+.name-label.dead { opacity: 0.45; text-decoration: line-through; }
+
+#game-hud {
+  position: fixed;
+  top: 12px;
+  left: 50%;
+  transform: translateX(-50%);
+  display: none;
+  gap: 14px;
+  align-items: center;
+  padding: 6px 14px;
+  background: rgba(0, 0, 0, 0.7);
+  border: 2px solid var(--metal);
+  border-top: 4px solid var(--amber);
+  font-weight: bold;
+  white-space: nowrap;
+}
+#game-hud .title { color: var(--amber); letter-spacing: 3px; }
+body.in-game #game-hud { display: flex; }
+
+#machine-line {
+  position: fixed;
+  top: 62px;
+  left: 50%;
+  transform: translateX(-50%);
+  max-width: 90vw;
+  padding: 4px 10px;
+  color: #ff6a55;
+  background: rgba(0, 0, 0, 0.55);
+  font-size: 14px;
+  text-align: center;
+  opacity: 0;
+  pointer-events: none;
+}
+#machine-line.show { animation: line 3.2s forwards; }
+@keyframes line {
+  0% { opacity: 0; }
+  8%, 80% { opacity: 1; }
+  100% { opacity: 0; }
+}
+
+#big-msg {
+  position: fixed;
+  top: 38%;
+  left: 50%;
+  transform: translate(-50%, -50%) scale(0.6);
+  font-size: clamp(36px, 9vw, 96px);
+  font-weight: bold;
+  letter-spacing: 4px;
+  color: var(--amber);
+  text-shadow: 5px 5px 0 #000, -2px -2px 0 #000;
+  opacity: 0;
+  pointer-events: none;
+  white-space: nowrap;
+  transition: opacity 0.12s, transform 0.12s;
+}
+#big-msg.show { opacity: 1; transform: translate(-50%, -50%) scale(1); }
+#big-msg.dead { color: var(--red); }
+#big-msg.go { color: #e8dfc8; }
+
+#kill-feed {
+  position: fixed;
+  right: 12px;
+  top: 12px;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  pointer-events: none;
+}
+#kill-feed div {
+  padding: 4px 10px;
+  font-size: 13px;
+  background: rgba(0, 0, 0, 0.7);
+  border-left: 4px solid var(--red);
+}
+
+#results {
+  position: fixed;
+  left: 50%;
+  top: 50%;
+  transform: translate(-50%, -50%);
+  z-index: 5;
+}
+#results h2 { margin: 0 0 6px; font-size: 20px; color: var(--amber); text-shadow: 2px 2px 0 #000; }
+#results-list { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 6px; }
+#results-list li {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 7px 10px;
+  background: #12100c;
+  border-left: 6px solid var(--c);
+}
+#results-list li:first-child { background: #2a2210; }
+#results-list li.me { outline: 1px solid var(--metal); }
+#results-list li b { color: var(--amber); }
+#results-list li small { margin-left: auto; color: var(--dim); font-size: 11px; }
+
+#toast {
+  position: fixed;
+  left: 50%;
+  bottom: 24px;
+  transform: translateX(-50%) translateY(20px);
+  padding: 10px 16px;
+  background: #000;
+  border: 2px solid var(--amber);
+  color: var(--text);
+  opacity: 0;
+  transition: opacity 0.2s, transform 0.2s;
+  pointer-events: none;
+}
+#toast.show { opacity: 1; transform: translateX(-50%) translateY(0); }

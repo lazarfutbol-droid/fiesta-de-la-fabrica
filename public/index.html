@@ -1,0 +1,91 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Fiesta de la Fábrica</title>
+  <link rel="stylesheet" href="style.css">
+  <script type="importmap">
+    { "imports": { "three": "/vendor/three/three.module.js" } }
+  </script>
+</head>
+<body>
+  <canvas id="game"></canvas>
+  <div id="labels"></div>
+
+  <main id="ui">
+    <!-- Pantalla de inicio -->
+    <section id="screen-menu" class="panel">
+      <div class="stripes"></div>
+      <h1>FIESTA DE LA<br>FÁBRICA</h1>
+      <p class="tagline">Turno noche. No todos fichan la salida.</p>
+
+      <label for="name">Tu nombre</label>
+      <input id="name" maxlength="16" autocomplete="off" placeholder="Ej: Tito">
+
+      <button id="btn-create" class="primary">Crear partida</button>
+
+      <div class="divider"><span>o entrá con un código</span></div>
+
+      <div class="row">
+        <input id="code" maxlength="4" autocomplete="off" placeholder="ABCD" class="code-input">
+        <button id="btn-join">Entrar</button>
+      </div>
+
+      <p id="menu-error" class="error" role="alert"></p>
+      <p id="conn" class="conn">Conectando…</p>
+    </section>
+
+    <!-- Sala de espera -->
+    <section id="screen-lobby" class="panel" hidden>
+      <div class="stripes"></div>
+      <p class="label">Código de la sala</p>
+      <div id="room-code" class="room-code">----</div>
+      <button id="btn-copy" class="small">Copiar link para invitar</button>
+
+      <p class="label">Tu personaje</p>
+      <div class="char-picker">
+        <button id="char-prev" class="small" aria-label="Personaje anterior">◀</button>
+        <span id="char-name">—</span>
+        <button id="char-next" class="small" aria-label="Personaje siguiente">▶</button>
+      </div>
+
+      <p class="label">Obreros en el turno <span id="count"></span></p>
+      <ul id="players"></ul>
+
+      <p id="lobby-hint" class="hint"></p>
+      <button id="btn-start" class="primary" disabled>Empezar</button>
+      <button id="btn-leave" class="small ghost">Salir de la sala</button>
+    </section>
+  </main>
+
+  <!-- Partida -->
+  <div id="game-hud">
+    <span class="title">LA PRENSA</span>
+    <span id="hud-wave">OLEADA 0</span>
+    <span id="hud-alive">VIVOS 0/0</span>
+  </div>
+  <div id="machine-line"></div>
+  <div id="big-msg"></div>
+  <div id="kill-feed"></div>
+  <section id="results" class="panel" hidden>
+    <div class="stripes"></div>
+    <p class="label">Fin del turno</p>
+    <h2 id="results-title"></h2>
+    <ol id="results-list"></ol>
+    <p class="hint">Volviendo a la sala…</p>
+  </section>
+
+  <div id="controls">
+    <span><b>WASD</b> / flechas: caminar</span>
+    <span><b>Espacio</b>: saltar</span>
+    <span><b>E</b> o clic: empujar</span>
+  </div>
+
+  <div id="toast" role="status"></div>
+
+  <script src="/socket.io/socket.io.js"></script>
+  <script type="module" src="main.js"></script>
+  <script type="module" src="lobby.js"></script>
+</body>
+</html>
