@@ -324,10 +324,36 @@ export function createCharacter(look) {
   shadow.scale.setScalar(1.1);
   root.add(shadow);
 
+  // Muñón cuando pierde las piernas (se ve solo en ese caso)
+  const stump = box(torsoW - 0.04, 0.08, 0.38, solid(0x5a1410), 0, -0.02, 0);
+  stump.visible = false;
+  torso.add(stump);
+
   let phase = 0;
   let pushT = 0;
+  let legless = false;
+
+  /** Sin piernas: se arrastra con los brazos. */
+  function setLegless(on) {
+    legless = on;
+    legs.forEach((l) => (l.visible = !on));
+    stump.visible = on;
+  }
 
   function animate(dt, { speed = 0, grounded = true, pushing = false, groundY = 0 } = {}) {
+    if (legless) {
+      // Panza abajo, brazos tirando hacia adelante
+      shadow.position.y = groundY - root.position.y + 0.03;
+      phase += dt * (3 + speed * 2.5);
+      torso.position.y = 0.22;
+      torso.rotation.x = 1.25;
+      const reach = Math.sin(phase) * 0.9 * Math.min(speed / 2, 1);
+      arms[0].rotation.x = -2.6 + reach;
+      arms[1].rotation.x = -2.6 - reach;
+      arms[0].rotation.z = arms[1].rotation.z = 0;
+      head.rotation.z = 0;
+      return;
+    }
     // Sombra pegada al piso aunque salte
     shadow.position.y = groundY - root.position.y + 0.03;
     const air = Math.min(1, Math.max(0, (root.position.y - groundY) / 2));
@@ -368,5 +394,5 @@ export function createCharacter(look) {
     head.rotation.z = Math.sin(phase * 0.5) * 0.04 * walk;
   }
 
-  return { group: root, body, animate };
+  return { group: root, body, animate, setLegless };
 }

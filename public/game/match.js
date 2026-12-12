@@ -1,14 +1,16 @@
-// Maneja una partida: escucha al servidor, mueve las prensas, detecta si te aplastaron y muestra los carteles.
+// Maneja una partida en pantalla: arranca cada ronda con el minijuego que toca, muestra carteles,
+// la tabla de puntos y el podio. Lo propio de cada minijuego está en game/games/.
 import { socket } from "../net.js";
 import * as world from "./world.js";
-import { createPressVisuals, tileAt } from "./pressVisuals.js";
+import { createPrensa } from "./games/prensa.js";
+import { createMinas } from "./games/minas.js";
 
 const $ = (id) => document.getElementById(id);
 
-let visuals = null;
-let factory = null;
 let room = null;
 let inGame = false;
+let current = null; // módulo del minijuego en curso
+const modules = {};
 let alive = new Set();
 let total = 0;
 let countdownTimer = null;
@@ -16,92 +18,72 @@ let msgTimer = null;
 
 const nameOf = (id) => room?.players.find((p) => p.id === id)?.name || "Alguien";
 const colorOf = (id) => room?.players.find((p) => p.id === id)?.color || "#888";
+const isHost = () => room?.hostId === socket.id;
 
 // ---------- Carteles ----------
-function bigMessage(text, ms = 1200, kind = "") {
-  const el = $("big-msg");
-  el.textContent = text;
-  el.className = "show " + kind;
-  clearTimeout(msgTimer);
-  if (ms) msgTimer = setTimeout(() => (el.className = ""), ms);
-}
+const ui = {
+  bigMessage(text, ms = 1200, kind = "") {
+    const el = $("big-msg");
+    el.textContent = text;
+    el.className = "show " + kind;
+    clearTimeout(msgTimer);
+    if (ms) msgTimer = setTimeout(() => (el.className = ""), ms);
+  },
+  machineSays(text) {
+    const el = $("machine-line");
+    el.textContent = `LA MÁQUINA: "${text}"`;
+    el.classList.remove("show");
+    void el.offsetWidth; // reinicia la animación
+    el.classList.add("show");
+  },
+  feed(text) {
+    const el = document.createElement("div");
+    el.textContent = text;
+    $("kill-feed").prepend(el);
+    setTimeout(() => el.remove(), 4000);
+  },
+  setStatus(text) {
+    $("hud-wave").textContent = text;
+  },
+};
 
-function machineSays(text) {
-  const el = $("machine-line");
-  el.textContent = `LA MÁQUINA: "${text}"`;
-  el.classList.remove("show");
-  void el.offsetWidth; // reinicia la animación
-  el.classList.add("show");
-}
-
-function feed(text) {
-  const el = document.createElement("div");
-  el.textContent = text;
-  $("kill-feed").prepend(el);
-  setTimeout(() => el.remove(), 4000);
-}
-
-function updateHud(wave) {
-  if (wave !== undefined) $("hud-wave").textContent = `OLEADA ${wave}`;
+function updateAlive() {
   $("hud-alive").textContent = `VIVOS ${alive.size}/${total}`;
 }
 
-
-// ---------- Ciclo de la partida ----------
-function onStart({ spawns, countdown, gameName, gameIndex, totalGames, round, roundsPerGame }) {
+// ---------- Ciclo de cada ronda ----------
+function onStart({ game, spawns, countdown, gameName, gameIndex, totalGames, round, roundsPerGame }) {
+  current?.end();
+  current = modules[game] || modules.prensa;
   inGame = true;
-  $("hud-title").textContent = (gameName || "La Prensa").toUpperCase();
+  $("hud-title").textContent = (gameName || "").toUpperCase();
   $("hud-round").textContent = gameIndex ? `JUEGO ${gameIndex}/${totalGames} · RONDA ${round}/${roundsPerGame}` : "";
   document.body.classList.add("in-game");
   $("results").hidden = true;
   alive = new Set(Object.keys(spawns));
   total = alive.size;
+  updateAlive();
 
-  world.setMode("game");
-  world.enter(room); // personajes nuevos (por si alguno quedó aplastado)
+  world.setMode("game", current.area);
+  world.enter(room); // personajes nuevos (por si alguno quedó aplastado o sin piernas)
   const s = spawns[socket.id];
   if (s) world.teleport(s.x, s.z);
   world.setFrozen(true);
-
-  factory.pressHead.visible = false;
-  visuals.show(true);
-  updateHud(0);
-  machineSays(round > 1 ? `Ronda ${round}. Otra vez a la prensa.` : "Bienvenidos a la prensa. Quédense donde no está rojo.");
+  current.begin({ round });
 
   // Cuenta regresiva
   let n = Math.round(countdown / 1000);
-  bigMessage(String(n), 0, "count");
+  ui.bigMessage(String(n), 0, "count");
   clearInterval(countdownTimer);
   countdownTimer = setInterval(() => {
     n--;
-    if (n > 0) bigMessage(String(n), 0, "count");
+    if (n > 0) ui.bigMessage(String(n), 0, "count");
     else {
       clearInterval(countdownTimer);
-      bigMessage("¡A TRABAJAR!", 1000, "go");
+      ui.bigMessage("¡A TRABAJAR!", 1000, "go");
       world.setFrozen(false);
     }
   }, 1000);
-}
-
-function onWarn({ wave, tiles, warn, line }) {
-  if (!inGame) return;
-  visuals.warn(tiles, warn);
-  updateHud(wave);
-  if (line) machineSays(line);
-}
-
-function onSlam({ tiles }) {
-  if (!inGame) return;
-  visuals.slam(tiles);
-  if (world.amIDead()) return;
-  const p = world.myPosition();
-  if (p && tiles.includes(tileAt(p.x, p.z))) {
-    world.killMe();
-    alive.delete(socket.id);
-    socket.emit("p:died");
-    bigMessage("¡TE APLASTARON!", 2200, "dead");
-    updateHud();
-  }
 }
 
 function onDead({ id }) {
@@ -109,13 +91,19 @@ function onDead({ id }) {
   alive.delete(id);
   if (id !== socket.id) {
     world.killOther(id);
-    feed(`${nameOf(id)} fue prensado`);
+    ui.feed(current?.deathText ? current.deathText(nameOf(id)) : `${nameOf(id)} murió`);
+  } else if (!world.amIDead()) {
+    world.killMe(); // el servidor decidió que moriste (ej. se terminó el tiempo)
   }
-  updateHud();
+  updateAlive();
 }
 
+function onGoal({ id }) {
+  if (!inGame) return;
+  if (id !== socket.id && current?.goalText) ui.feed(current.goalText(nameOf(id)));
+}
 
-// Tabla de puntos (entre rondas y al final)
+// ---------- Tabla de puntos ----------
 function showTable(title, table, extra = {}, footer = "") {
   $("results-title").textContent = title;
   const list = $("results-list");
@@ -137,8 +125,6 @@ function showTable(title, table, extra = {}, footer = "") {
   document.querySelector("#results .hint").textContent = footer;
   $("results").hidden = false;
 }
-
-const isHost = () => room?.hostId === socket.id;
 
 function onRoundEnd(d) {
   world.setFrozen(true);
@@ -164,13 +150,13 @@ function onLobby() {
 /** Vuelve todo a la sala (también si te vas o se corta). */
 export function reset() {
   inGame = false;
+  current?.end();
+  current = null;
   clearInterval(countdownTimer);
   document.body.classList.remove("in-game");
   $("results").hidden = true;
   $("big-msg").className = "";
   $("machine-line").classList.remove("show");
-  visuals?.show(false);
-  if (factory) factory.pressHead.visible = true;
   world.setMode("lobby");
 }
 
@@ -178,26 +164,25 @@ export function setRoom(r) {
   room = r;
 }
 
-export function init(scene, theFactory) {
-  factory = theFactory;
-  visuals = createPressVisuals(scene);
+export function init(scene, factory) {
+  const make = (create) => {
+    const ctx = { scene, factory, world, socket, ui, nameOf, isCurrent: () => inGame && current === mod };
+    const mod = create(ctx);
+    return mod;
+  };
+  modules.prensa = make(createPrensa);
+  modules.minas = make(createMinas);
+
   socket.on("game:start", onStart);
-  socket.on("press:warn", onWarn);
-  socket.on("press:slam", onSlam);
   socket.on("p:dead", onDead);
-  $("btn-finish").addEventListener("click", () => socket.emit("match:finish"));
+  socket.on("p:goal", onGoal);
   socket.on("round:end", onRoundEnd);
   socket.on("match:end", onMatchEnd);
   socket.on("game:lobby", onLobby);
+  $("btn-finish").addEventListener("click", () => socket.emit("match:finish"));
 }
 
-/** Cada cuadro: anima las prensas y sacude la cámara cuando golpean. */
+/** Cada cuadro: el minijuego en curso anima lo suyo. */
 export function update(dt, time, camera) {
-  if (!visuals) return;
-  visuals.update(dt, time);
-  const shake = visuals.takeShake(dt);
-  if (shake > 0 && camera) {
-    camera.position.x += (Math.random() - 0.5) * shake * 0.8;
-    camera.position.y += (Math.random() - 0.5) * shake * 0.8;
-  }
+  if (inGame && current) current.update(dt, time, camera);
 }

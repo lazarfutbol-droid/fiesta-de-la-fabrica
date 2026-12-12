@@ -36,16 +36,74 @@ const PATTERNS = {
   centro: () => all().filter((i) => { const [r, c] = rc(i); return r > 0 && c > 0 && r < 4 && c < 4; }),
   cruz: () => all().filter((i) => { const [r, c] = rc(i); return r === 2 || c === 2; }),
   equis: () => all().filter((i) => { const [r, c] = rc(i); return r === c || r + c === 4; }),
+  // ---- Más complicadas ----
+  diagonales: () => {
+    const k = Math.floor(Math.random() * 3), dir = Math.random() < 0.5;
+    return all().filter((i) => { const [r, c] = rc(i); return ((dir ? r + c : r - c + 9) % 3) !== k; });
+  },
+  mitad: () => {
+    const side = Math.floor(Math.random() * 4);
+    const half = all().filter((i) => { const [r, c] = rc(i); return [c <= 2, c >= 2, r <= 2, r >= 2][side]; });
+    return [...new Set([...half, ...shuffle(all()).slice(0, 3)])];
+  },
+  islas: (n) => {
+    const safe = Math.max(2, 6 - Math.floor(n / 3)); // pocas baldosas sueltas a salvo
+    const keep = new Set(shuffle(all()).slice(0, safe));
+    return all().filter((i) => !keep.has(i));
+  },
+  anillos: () => {
+    const outer = Math.random() < 0.5;
+    return all().filter((i) => { const [r, c] = rc(i); const d = Math.max(Math.abs(r - 2), Math.abs(c - 2)); return outer ? d !== 1 : d === 1 || Math.random() < 0.3; });
+  },
+  esquinas: () => all().filter((i) => { const [r, c] = rc(i); return !((r < 2 && c < 2) || (r < 2 && c > 2) || (r > 2 && c < 2) || (r > 2 && c > 2)) || Math.random() < 0.35; }),
 };
 
-function pickTiles(wave) {
-  const names = wave < 2 ? ["azar"] : Object.keys(PATTERNS);
-  const name = names[Math.floor(Math.random() * names.length)];
-  let tiles = PATTERNS[name](wave);
-  // Siempre quedan baldosas a salvo (menos a medida que avanza).
-  const minSafe = Math.max(3, 12 - wave);
+// Baldosa debajo de una posición (las mismas cuentas que la pantalla)
+function tileAt(x, z) {
+  const c = Math.floor((x + 5) / 2), r = Math.floor((z + 5) / 2);
+  if (c < 0 || r < 0 || c >= GRID || r >= GRID) return -1;
+  return r * GRID + c;
+}
+
+// "Cazador": aplasta donde están parados los vivos y alrededor.
+function hunterTiles(positions, n) {
+  const set = new Set();
+  for (const p of positions) {
+    const t = tileAt(p.x, p.z);
+    if (t < 0) continue;
+    set.add(t);
+    const [r, c] = rc(t);
+    for (const [dr, dc] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) {
+      const nr = r + dr, nc = c + dc;
+      if (nr >= 0 && nc >= 0 && nr < GRID && nc < GRID && Math.random() < 0.5) set.add(nr * GRID + nc);
+    }
+  }
+  for (const i of shuffle(all()).slice(0, 4 + Math.floor(n / 2))) set.add(i);
+  return [...set];
+}
+
+function pickTiles(wave, positions) {
+  let name;
+  if (wave === 0) name = "azar";
+  else if (wave >= 3 && positions.length && Math.random() < 0.22) name = "cazador";
+  else {
+    const easy = ["filas", "columnas", "ajedrez", "borde", "centro", "cruz", "equis"];
+    const hard = ["diagonales", "mitad", "islas", "anillos", "esquinas", "azar"];
+    const pool = wave < 3 ? easy : wave < 6 ? [...easy, ...hard] : hard;
+    name = pool[Math.floor(Math.random() * pool.length)];
+  }
+  let tiles = name === "cazador" ? hunterTiles(positions, wave) : PATTERNS[name](wave);
+  // Siempre quedan baldosas a salvo, pero cada vez menos.
+  const minSafe = Math.max(2, 9 - wave);
   if (TILES - tiles.length < minSafe) tiles = shuffle(tiles).slice(0, TILES - minSafe);
   return { name, tiles: tiles.sort((a, b) => a - b) };
+}
+
+// Doble golpe: el segundo aplasta casi todo lo que el primero dejó (hay que volver a lo ya aplastado).
+function secondHit(first) {
+  const rest = all().filter((i) => !first.includes(i));
+  const keep = Math.max(1, Math.floor(rest.length * 0.25));
+  return shuffle(rest).slice(keep).sort((a, b) => a - b);
 }
 
 // Frases de La Máquina para cada oleada.
@@ -66,7 +124,8 @@ const LINES = [
  * Crea una ronda. `send(evento, datos)` manda a toda la sala.
  * `onEnd({ ranking, survivors })` se llama al terminar; ranking = grupos de ids por puesto (empates juntos).
  */
-function createPressGame(playerIds, send, onEnd) {
+function createPressGame(playerIds, send, onEnd, shared = {}, ctx = {}) {
+  const positions = () => (ctx.positions ? ctx.positions([...g.alive]) : []);
   const g = {
     alive: new Set(playerIds),
     started: playerIds.length,
@@ -99,15 +158,31 @@ function createPressGame(playerIds, send, onEnd) {
     onEnd({ ranking, survivors: [...g.alive] });
   }
 
+  const afterSlam = () => later(SLAM_WINDOW, () => (shouldEnd() ? end() : later(GAP, nextWave)));
+
   function nextWave() {
     if (g.wave >= MAX_WAVES) return end();
     const n = g.wave++;
-    const { tiles, name } = pickTiles(n);
-    const warn = Math.round(Math.max(900, 2400 - n * 110));
-    send("press:warn", { wave: g.wave, tiles, warn, pattern: name, line: LINES[Math.floor(Math.random() * LINES.length)] });
+    const { tiles, name } = pickTiles(n, positions());
+    // El aviso dura cada vez menos: de 2 segundos a 0,7
+    const warn = Math.round(Math.max(700, 2000 - n * 130));
+    const line = name === "cazador" ? "Los estoy viendo." : LINES[Math.floor(Math.random() * LINES.length)];
+    send("press:warn", { wave: g.wave, tiles, warn, pattern: name, line });
+    // Desde la oleada 5, a veces viene un segundo golpe enseguida
+    const combo = n >= 4 && Math.random() < 0.3;
     later(warn, () => {
       send("press:slam", { tiles });
-      later(SLAM_WINDOW, () => (shouldEnd() ? end() : later(GAP, nextWave)));
+      if (!combo) return afterSlam();
+      later(650, () => {
+        if (shouldEnd()) return later(SLAM_WINDOW, end);
+        g.wave++;
+        const second = secondHit(tiles);
+        send("press:warn", { wave: g.wave, tiles: second, warn: 850, pattern: "doble", line: "¡Doble golpe!" });
+        later(850, () => {
+          send("press:slam", { tiles: second });
+          afterSlam();
+        });
+      });
     });
   }
 
@@ -142,4 +217,4 @@ function createPressGame(playerIds, send, onEnd) {
   };
 }
 
-module.exports = { createPressGame, GRID };
+module.exports = { createPressGame, GRID, pickTiles, secondHit };

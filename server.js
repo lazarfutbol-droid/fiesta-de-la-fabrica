@@ -181,6 +181,20 @@ io.on("connection", (socket) => {
     if (room?.match?.died(socket.id)) io.to(room.code).emit("p:dead", { id: socket.id });
   });
 
+  // Llegar a la meta (minijuegos de carrera)
+  socket.on("p:goal", () => {
+    const room = myRoom();
+    if (room?.match?.goal(socket.id)) io.to(room.code).emit("p:goal", { id: socket.id });
+  });
+
+  // Efectos de un minijuego que ven todos (explosiones, heridas...). El servidor solo los reenvía.
+  socket.on("g:fx", (fx = {}) => {
+    const room = myRoom();
+    if (!room?.match || typeof fx.type !== "string") return;
+    const clean = { type: fx.type.slice(0, 20), x: num(fx.x, 50), z: num(fx.z, 50), cell: Number.isInteger(fx.cell) ? fx.cell : -1 };
+    io.to(room.code).emit("g:fx", { id: socket.id, ...clean });
+  });
+
   socket.on("disconnect", () => leaveRoom(socket));
 });
 

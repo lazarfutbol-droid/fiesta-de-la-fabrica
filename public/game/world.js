@@ -31,13 +31,18 @@ let pushQueued = false;
 const keys = new Set();
 let mode = "lobby"; // "lobby" (paseando por la fábrica) o "game" (en un minijuego)
 let frozen = false; // durante la cuenta regresiva no se puede caminar
-const GAME_LIMIT = ARENA.size / 2 - RADIUS; // en partida no se sale de la arena
+const GAME_LIMIT = ARENA.size / 2 - RADIUS;
+// Zona de juego de cada minijuego: límites y tipo de cámara ("arena" = ve todo, "follow" = te sigue de atrás)
+const ARENA_AREA = { minX: -GAME_LIMIT, maxX: GAME_LIMIT, minZ: -GAME_LIMIT, maxZ: GAME_LIMIT, cam: "arena" };
+let area = ARENA_AREA;
 
 const camPos = new THREE.Vector3();
 const camLook = new THREE.Vector3();
 const CAM_OFFSET = new THREE.Vector3(0, 4.6, 6.8);
 // Por debajo de las vigas de la prensa (a 8 m) para que no tapen la arena.
 const GAME_CAM_OFFSET = new THREE.Vector3(0, 7.2, 8.6);
+// Alta y poco atrás: por encima de La Barredora (5 m) y mirando el piso donde están las minas
+const FOLLOW_CAM_OFFSET = new THREE.Vector3(0, 9, 4.2);
 
 // ---- Nombres arriba de las cabezas (texto de la página, siempre legible) ----
 const labelLayer = document.getElementById("labels");
@@ -98,10 +103,26 @@ export const isActive = () => active;
 export const myPosition = () => (me ? { x: +me.pos.x.toFixed(2), y: +me.pos.y.toFixed(2), z: +me.pos.z.toFixed(2) } : null);
 export const amIDead = () => !!me?.dead;
 
-/** Cambia entre la sala y un minijuego. */
-export function setMode(m) {
+/** Cambia entre la sala y un minijuego (con su zona y su cámara). */
+export function setMode(m, gameArea = ARENA_AREA) {
   mode = m;
+  area = gameArea;
   frozen = false;
+}
+
+/** ¿Estás completamente quieto? (para el detector de minas) */
+export const amIStill = () => !!me && !me.dead && me.grounded && (me.speed || 0) < 0.05 && !frozen;
+
+/** Perdiste las piernas: más lento, sin saltar. */
+export function setLegless(on = true) {
+  if (!me) return;
+  me.legless = on;
+  me.char.setLegless(on);
+}
+export const amILegless = () => !!me?.legless;
+export function setOtherLegless(id) {
+  const o = others.get(id);
+  if (o) o.char.setLegless(true);
 }
 export function setFrozen(f) {
   frozen = f;
@@ -263,10 +284,13 @@ function groundAt(x, z) {
 }
 
 function collide(p, prevX, prevZ) {
-  const limX = mode === "game" ? GAME_LIMIT : BOUNDS.x;
-  const limZ = mode === "game" ? GAME_LIMIT : BOUNDS.z;
-  p.x = THREE.MathUtils.clamp(p.x, -limX, limX);
-  p.z = THREE.MathUtils.clamp(p.z, -limZ, limZ);
+  if (mode === "game") {
+    p.x = THREE.MathUtils.clamp(p.x, area.minX, area.maxX);
+    p.z = THREE.MathUtils.clamp(p.z, area.minZ, area.maxZ);
+  } else {
+    p.x = THREE.MathUtils.clamp(p.x, -BOUNDS.x, BOUNDS.x);
+    p.z = THREE.MathUtils.clamp(p.z, -BOUNDS.z, BOUNDS.z);
+  }
   for (const [cx, cz, r] of CIRCLES) {
     const dx = p.x - cx, dz = p.z - cz;
     const d = Math.hypot(dx, dz), min = r + RADIUS;
@@ -339,7 +363,7 @@ function updateMe(dt) {
     me.ry += diff * Math.min(1, dt * 14);
   }
 
-  if (!frozen && keys.has(" ") && me.grounded) {
+  if (!frozen && !me.legless && keys.has(" ") && me.grounded) {
     me.vel.y = JUMP;
     me.grounded = false;
   }
@@ -356,8 +380,9 @@ function updateMe(dt) {
   me.knock.multiplyScalar(Math.exp(-dt * 4));
 
   const prevX = me.pos.x, prevZ = me.pos.z;
-  me.pos.x += (ix * SPEED + me.knock.x) * dt;
-  me.pos.z += (iz * SPEED + me.knock.z) * dt;
+  const speedNow = me.legless ? SPEED * 0.42 : SPEED;
+  me.pos.x += (ix * speedNow + me.knock.x) * dt;
+  me.pos.z += (iz * speedNow + me.knock.z) * dt;
   me.vel.y -= GRAVITY * dt;
   me.pos.y += me.vel.y * dt;
   collide(me.pos, prevX, prevZ);
@@ -373,6 +398,7 @@ function updateMe(dt) {
   }
 
   const speed = Math.hypot(me.pos.x - prevX, me.pos.z - prevZ) / Math.max(dt, 0.0001);
+  me.speed = speed;
   me.char.body.rotation.y = me.ry;
   me.char.animate(dt, { speed, grounded: me.grounded, pushing: me.pushing, groundY: ground });
 
@@ -420,7 +446,11 @@ export function update(dt, camera) {
   if (!camera) return; // cámara libre (modo de prueba)
 
   let want, look;
-  if (mode === "game") {
+  if (mode === "game" && area.cam === "follow") {
+    // Carrera: la cámara va detrás tuyo y mira hacia adelante (hacia -z)
+    want = me.pos.clone().add(FOLLOW_CAM_OFFSET);
+    look = me.pos.clone().add(new THREE.Vector3(0, 0, -4));
+  } else if (mode === "game") {
     // En partida se ve toda la arena: la cámara sigue un poco a tu obrero, y si moriste mira al centro.
     const focus = me.dead ? new THREE.Vector3(0, ARENA.height, 0) : me.pos.clone().multiplyScalar(0.35);
     want = focus.clone().add(GAME_CAM_OFFSET);

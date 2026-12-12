@@ -19,12 +19,13 @@ const shuffle = (arr) => {
  * Los empatados comparten el puesto más alto del grupo.
  * Ej. con 4 jugadores: 10, 7, 3, 0.
  */
-function pointsFor(ranking) {
+function pointsFor(ranking, survivors = []) {
   const n = ranking.reduce((s, g) => s + g.length, 0);
   const pts = {};
   let place = 0;
   for (const group of ranking) {
-    const value = n <= 1 ? 10 : Math.round((10 * (n - 1 - place)) / (n - 1));
+    // Solo: 10 si sobreviviste (o llegaste), 0 si moriste
+    const value = n <= 1 ? (survivors.includes(group[0]) ? 10 : 0) : Math.round((10 * (n - 1 - place)) / (n - 1));
     for (const id of group) pts[id] = value;
     place += group.length;
   }
@@ -45,6 +46,7 @@ function createMatch(hooks, { gameCount = 10 } = {}) {
     gameIdx: 0,
     round: 1,
     current: null, // minijuego en curso
+    shared: {}, // datos que un minijuego guarda entre sus rondas (ej. el mapa de minas)
     phase: "starting", // "playing" | "standings" | "final"
     timers: [],
     done: false,
@@ -73,17 +75,22 @@ function createMatch(hooks, { gameCount = 10 } = {}) {
     for (const id of ids) if (!scores.has(id)) scores.set(id, 0);
     const def = plan[m.gameIdx];
     m.phase = "playing";
-    m.current = def.create(ids, hooks.emit, (result) => endRound(result));
+    // ctx.positions: dónde están parados los jugadores (para minijuegos que "persiguen")
+    const ctx = {
+      positions: (only) =>
+        (only || ids).map((id) => hooks.players().get(id)?.s).filter(Boolean).map((s) => ({ x: s.x, z: s.z })),
+    };
+    m.current = def.create(ids, hooks.emit, (result) => endRound(result), m.shared, ctx);
     hooks.emit("game:start", { ...info(), spawns: m.current.spawns, countdown: COUNTDOWN });
     m.current.start(COUNTDOWN);
   }
 
-  function endRound({ ranking }) {
+  function endRound({ ranking, survivors = [] }) {
     if (m.done) return;
     m.current = null;
     // Solo cuentan los que siguen en la sala
     ranking = ranking.map((g) => g.filter((id) => hooks.players().has(id))).filter((g) => g.length);
-    const pts = pointsFor(ranking);
+    const pts = pointsFor(ranking, survivors);
     for (const [id, p] of Object.entries(pts)) scores.set(id, (scores.get(id) || 0) + p);
 
     const isLastRound = m.round >= ROUNDS_PER_GAME;
@@ -102,6 +109,7 @@ function createMatch(hooks, { gameCount = 10 } = {}) {
     if (isLastRound) {
       m.gameIdx++;
       m.round = 1;
+      m.shared = {}; // minijuego nuevo, memoria nueva
     } else m.round++;
     later(STANDINGS_TIME, startRound);
   }
@@ -129,6 +137,10 @@ function createMatch(hooks, { gameCount = 10 } = {}) {
     },
     died(id) {
       return m.current ? m.current.died(id) : false;
+    },
+    /** Un jugador llegó a la meta (en los minijuegos de carrera). */
+    goal(id) {
+      return m.current?.goal ? m.current.goal(id) : false;
     },
     left(id) {
       m.current?.left(id);
